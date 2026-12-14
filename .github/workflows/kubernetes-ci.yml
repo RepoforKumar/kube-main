@@ -1,0 +1,58 @@
+name: Kubernetes CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "projects/01-web-workload/**"
+      - "demo/**"
+      - ".github/workflows/kubernetes-ci.yml"
+  pull_request:
+    paths:
+      - "projects/01-web-workload/**"
+      - "demo/**"
+      - ".github/workflows/kubernetes-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubernetes-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifests:
+    name: Validate Kubernetes manifests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate workload manifests with kubeconform
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/work" \
+            ghcr.io/yannh/kubeconform:v0.6.7 \
+            -strict -summary \
+            /work/projects/01-web-workload/namespace.yaml \
+            /work/projects/01-web-workload/configmap.yaml \
+            /work/projects/01-web-workload/deployment.yaml \
+            /work/projects/01-web-workload/service.yaml \
+            /work/projects/01-web-workload/hpa.yaml
+
+  helm:
+    name: Lint Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Lint chart
+        run: helm lint demo
